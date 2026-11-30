@@ -71,19 +71,29 @@ class AppState extends ChangeNotifier {
   Future<void> _seedFirestoreIfEmpty() async {
     final db = FirebaseFirestore.instance;
     final snap = await db.collection('batches').limit(1).get();
-    if (snap.docs.isNotEmpty) return;
-    final batch = db.batch();
-    for (final b in MockData.batches) {
-      batch.set(db.collection('batches').doc(b.id), b.toMap());
+    if (snap.docs.isEmpty) {
+      final batch = db.batch();
+      for (final b in MockData.batches) {
+        batch.set(db.collection('batches').doc(b.id), b.toMap());
+      }
+      for (final o in MockData.orders) {
+        batch.set(db.collection('orders').doc(o.id), o.toMap());
+      }
+      batch.set(
+        db.doc('config/deliverySlots'),
+        {'slots': MockData.deliverySlots},
+      );
+      await batch.commit();
+    } else {
+      // Batches exist but config/deliverySlots may be missing if the app was
+      // seeded before slot persistence was introduced — write it now if absent.
+      final slotsSnap = await db.doc('config/deliverySlots').get();
+      if (!slotsSnap.exists) {
+        await db
+            .doc('config/deliverySlots')
+            .set({'slots': MockData.deliverySlots});
+      }
     }
-    for (final o in MockData.orders) {
-      batch.set(db.collection('orders').doc(o.id), o.toMap());
-    }
-    batch.set(
-      db.doc('config/deliverySlots'),
-      {'slots': MockData.deliverySlots},
-    );
-    await batch.commit();
   }
 
   @override

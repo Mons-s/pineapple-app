@@ -1,0 +1,37 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "firebase-debug.log",
+        "firebase-debug.*.log"
+      ]
+    }
+  ],
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "freshpine-da2dc",
+          "appId": "1:591710889535:android:b96510a16411b54e98fa8a",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "freshpine-da2dc",
+          "configurations": {
+            "android": "1:591710889535:android:b96510a16411b54e98fa8a",
+            "windows": "1:591710889535:web:5e7548573788e85a98fa8a"
+          }
+        }
+      }
+    }
+  }
+}

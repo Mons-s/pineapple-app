@@ -107,7 +107,10 @@ class DashboardScreen extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 20),
+
+            _ChartCard(orders: orders),
+            const SizedBox(height: 20),
 
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,6 +427,226 @@ class _StockCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _ChartCard extends StatefulWidget {
+  final List<PineappleOrder> orders;
+  const _ChartCard({required this.orders});
+
+  @override
+  State<_ChartCard> createState() => _ChartCardState();
+}
+
+class _ChartCardState extends State<_ChartCard> {
+  bool _showRevenue = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+
+    final counts = List<double>.filled(7, 0);
+    final revenues = List<double>.filled(7, 0);
+
+    for (final order in widget.orders) {
+      if (order.status == 'cancelled') continue;
+      final orderDay = DateTime(
+          order.createdAt.year, order.createdAt.month, order.createdAt.day);
+      final diff = today.difference(orderDay).inDays;
+      if (diff >= 0 && diff < 7) {
+        final idx = 6 - diff;
+        counts[idx]++;
+        revenues[idx] += order.totalAmount;
+      }
+    }
+
+    final values = _showRevenue ? revenues : counts;
+    final maxVal = values.fold<double>(0, (m, v) => v > m ? v : m);
+
+    final dayLabels = List.generate(7, (i) {
+      final d = today.subtract(Duration(days: 6 - i));
+      const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      return names[d.weekday - 1];
+    });
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE4DFD2)),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 8,
+              offset: const Offset(0, 2)),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Last 7 Days',
+                  style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF16281F))),
+              Row(
+                children: [
+                  _ChartToggle(
+                    label: 'Orders',
+                    active: !_showRevenue,
+                    color: const Color(0xFF2F6B4F),
+                    onTap: () => setState(() => _showRevenue = false),
+                  ),
+                  const SizedBox(width: 6),
+                  _ChartToggle(
+                    label: 'Revenue',
+                    active: _showRevenue,
+                    color: const Color(0xFFD98F27),
+                    onTap: () => setState(() => _showRevenue = true),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          if (maxVal == 0)
+            SizedBox(
+              height: 140,
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.bar_chart_rounded,
+                        size: 40, color: Colors.grey.shade200),
+                    const SizedBox(height: 8),
+                    Text('No orders in the last 7 days',
+                        style: TextStyle(
+                            fontSize: 13, color: Colors.grey.shade400)),
+                  ],
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 140,
+              child: CustomPaint(
+                size: Size.infinite,
+                painter: _BarChartPainter(
+                  values: values,
+                  maxVal: maxVal,
+                  barColor: _showRevenue
+                      ? const Color(0xFFD98F27)
+                      : const Color(0xFF2F6B4F),
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: List.generate(
+              7,
+              (i) => Expanded(
+                child: Text(dayLabels[i],
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 11, color: Color(0xFF8A9690))),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ChartToggle extends StatelessWidget {
+  final String label;
+  final bool active;
+  final Color color;
+  final VoidCallback onTap;
+
+  const _ChartToggle({
+    required this.label,
+    required this.active,
+    required this.color,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? color.withOpacity(0.12) : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: active ? color : const Color(0xFFE4DFD2),
+          ),
+        ),
+        child: Text(label,
+            style: TextStyle(
+                fontSize: 12,
+                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                color: active ? color : Colors.grey.shade500)),
+      ),
+    );
+  }
+}
+
+class _BarChartPainter extends CustomPainter {
+  final List<double> values;
+  final double maxVal;
+  final Color barColor;
+
+  _BarChartPainter({
+    required this.values,
+    required this.maxVal,
+    required this.barColor,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final gridPaint = Paint()
+      ..color = const Color(0xFFF0EBE0)
+      ..strokeWidth = 1;
+    final barPaint = Paint()
+      ..color = barColor
+      ..style = PaintingStyle.fill;
+
+    for (int g = 1; g <= 4; g++) {
+      final y = size.height * (1 - g / 4);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    final n = values.length;
+    final groupW = size.width / n;
+    final barW = groupW * 0.5;
+
+    for (int i = 0; i < n; i++) {
+      if (values[i] == 0) continue;
+      final barH = (values[i] / maxVal) * size.height;
+      final x = groupW * i + (groupW - barW) / 2;
+      final y = size.height - barH;
+
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(x, y, barW, barH),
+          const Radius.circular(4),
+        ),
+        barPaint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BarChartPainter old) =>
+      old.values != values || old.maxVal != maxVal || old.barColor != barColor;
 }
 
 class _StockRow extends StatelessWidget {

@@ -1,6 +1,5 @@
 # Firebase config (contains API keys — keep out of version control)
 google-services.json
-firebase.json
 lib/firebase_options.dart
 
 # Miscellaneous

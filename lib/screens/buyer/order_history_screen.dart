@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../models/order.dart';
 import '../../services/app_state.dart';
 import '../../theme.dart';
+import 'order_timeline_screen.dart';
 
 class OrderHistoryScreen extends StatelessWidget {
   const OrderHistoryScreen({super.key});
@@ -163,6 +164,28 @@ class _OrderCardState extends State<_OrderCard> {
                   _DetailRow(label: 'Delivery address', value: o.addressLine),
                   _DetailRow(label: 'Slot', value: o.deliverySlot),
                   _DetailRow(label: 'Payment', value: 'Cash on delivery'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => OrderTimelineScreen(order: o),
+                        ),
+                      ),
+                      icon: const Icon(Icons.timeline_rounded, size: 16),
+                      label: const Text('Track order'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppTheme.primary,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                    ),
+                  ),
                   const SizedBox(height: 8),
                 ],
               ),

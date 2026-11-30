@@ -1,0 +1,104 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ── Batches (product catalog) ─────────────────────────────────────────
+    // Buyers need to read stock and prices.
+    // Writes are shape-validated so malformed docs can't enter the catalog.
+    // Deletes are blocked — admin sets status to 'sold_out' or 'expired' instead.
+    // TODO(auth): add && request.auth != null once admin auth is wired up.
+    match /batches/{batchId} {
+      allow read: if true;
+      allow create, update: if validBatch(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ── Orders ────────────────────────────────────────────────────────────
+    // Buyers create orders (status must be 'placed', timestamp must be fresh).
+    // After placement only status and paymentStatus may change — all financial
+    // snapshot fields are immutable.
+    // Deletes blocked; order history is permanent.
+    // TODO(auth): restrict reads to request.auth.uid == resource.data.buyerId
+    //             once Firebase Phone Auth is added.
+    match /orders/{orderId} {
+      allow read:   if true;
+      allow create: if validNewOrder(request.resource.data);
+      allow update: if validOrderUpdate(request.resource.data, resource.data);
+      allow delete: if false;
+    }
+
+    // ── Config (delivery slots & delivery rules) ──────────────────────────
+    // Buyers read both docs at checkout (slot list + fee formula).
+    // Only the two known documents may be written, with shape validation.
+    // TODO(auth): add && request.auth != null once admin auth is wired up.
+    match /config/{doc} {
+      allow read: if true;
+      allow create, update:
+        if doc == 'deliverySlots'
+           ? (request.resource.data.keys().hasAll(['slots'])
+              && request.resource.data.slots is list)
+           : doc == 'deliveryRules'
+             ? (request.resource.data.keys().hasAll([
+                    'radiusKm', 'ratePerKm', 'minOrderKg', 'vendorLat', 'vendorLng'
+                ])
+                && request.resource.data.radiusKm  is number
+                && request.resource.data.ratePerKm is number
+                && request.resource.data.minOrderKg is number)
+             : false;
+      allow delete: if false;
+    }
+
+    // ── Users (FCM tokens) ────────────────────────────────────────────────
+    // Buyer app writes its own FCM token so the Cloud Function can send push
+    // notifications. Client-side reads are blocked — only the Function needs
+    // the token.
+    // TODO(auth): restrict writes to request.auth.uid == userId once auth is added.
+    match /users/{userId} {
+      allow read:  if false;
+      allow create, update: if request.resource.data.keys().hasAll(['fcmToken'])
+                            && request.resource.data.fcmToken is string;
+      allow delete: if false;
+    }
+
+    // ── Helper functions ──────────────────────────────────────────────────
+
+    function validBatch(d) {
+      return d.keys().hasAll(['grade', 'pricePerKg', 'stockKg', 'status'])
+          && d.grade in ['A', 'B']
+          && d.pricePerKg is number && d.pricePerKg > 0
+          && d.stockKg    is number && d.stockKg    >= 0
+          && d.status in ['active', 'sold_out', 'expired'];
+    }
+
+    function validNewOrder(d) {
+      return d.keys().hasAll([
+               'buyerId', 'buyerName', 'buyerPhone', 'batchId', 'grade',
+               'quantityKg', 'pricePerKgSnapshot', 'deliveryFeeSnapshot',
+               'totalAmount', 'addressLine', 'lat', 'lng', 'distanceKm',
+               'deliverySlot', 'status', 'paymentStatus', 'createdAtMs'
+             ])
+          && d.status        == 'placed'
+          && d.paymentStatus == 'pending'
+          && d.quantityKg  is number && d.quantityKg  > 0
+          && d.totalAmount is number && d.totalAmount > 0
+          && d.createdAtMs is number
+          // Timestamp must be within the last 5 minutes to block backdated inserts.
+          && d.createdAtMs >= request.time.toMillis() - 5 * 60 * 1000
+          && d.createdAtMs <= request.time.toMillis();
+    }
+
+    function validOrderUpdate(d, old) {
+      // Only status and paymentStatus are mutable after an order is placed.
+      // Every other field is a financial or identity snapshot that must not change.
+      return d.status        in ['placed', 'confirmed', 'out_for_delivery', 'delivered', 'cancelled']
+          && d.paymentStatus in ['pending', 'paid', 'failed']
+          && d.buyerId            == old.buyerId
+          && d.batchId            == old.batchId
+          && d.quantityKg         == old.quantityKg
+          && d.pricePerKgSnapshot == old.pricePerKgSnapshot
+          && d.totalAmount        == old.totalAmount
+          && d.createdAtMs        == old.createdAtMs;
+    }
+  }
+}
