@@ -18,8 +18,8 @@ class FcmService {
   }
 
   /// Request permission, set up local notifications, save the FCM token to
-  /// Firestore at users/{buyerPhone}. Android-only; no-ops on other platforms.
-  static Future<void> init(String buyerPhone) async {
+  /// Firestore at users/{uid}. Android-only; no-ops on other platforms.
+  static Future<void> init(String uid) async {
     if (defaultTargetPlatform != TargetPlatform.android) return;
 
     final settings = await FirebaseMessaging.instance.requestPermission(
@@ -63,19 +63,19 @@ class FcmService {
       );
     });
 
-    await _saveToken(buyerPhone);
+    await _saveToken(uid);
     FirebaseMessaging.instance.onTokenRefresh
-        .listen((token) => _storeToken(buyerPhone, token));
+        .listen((token) => _storeToken(uid, token));
   }
 
-  static Future<void> _saveToken(String phone) async {
+  static Future<void> _saveToken(String uid) async {
     final token = await FirebaseMessaging.instance.getToken();
-    if (token != null) await _storeToken(phone, token);
+    if (token != null) await _storeToken(uid, token);
   }
 
-  static Future<void> _storeToken(String phone, String token) async {
+  static Future<void> _storeToken(String uid, String token) async {
     await FirebaseFirestore.instance
-        .doc('users/$phone')
+        .doc('users/$uid')
         .set({'fcmToken': token}, SetOptions(merge: true));
   }
 }

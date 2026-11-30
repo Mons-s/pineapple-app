@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/order.dart';
@@ -19,7 +20,6 @@ class CheckoutScreen extends StatefulWidget {
 class _CheckoutScreenState extends State<CheckoutScreen> {
   late String _selectedSlot;
   String _buyerName = '';
-  String _buyerPhone = '';
 
   @override
   void initState() {
@@ -29,13 +29,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _loadProfile() async {
-    final p = await BuyerProfile.load();
-    if (p != null && mounted) {
-      setState(() {
-        _buyerName = p.name;
-        _buyerPhone = p.phone;
-      });
+    // Name: Firebase Auth display name, fall back to SharedPreferences cache.
+    final authName = FirebaseAuth.instance.currentUser?.displayName;
+    if (authName != null && authName.isNotEmpty) {
+      if (mounted) setState(() => _buyerName = authName);
+      return;
     }
+    final p = await BuyerProfile.load();
+    if (p != null && mounted) setState(() => _buyerName = p.name);
   }
 
   double get deliveryFee => DeliveryRules.deliveryFee(widget.distanceKm);
@@ -52,12 +53,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     final address = MockData.selectedAddress;
     if (cart == null || address == null) return;
 
+    final user = FirebaseAuth.instance.currentUser;
+    final buyerPhone = (user?.phoneNumber ?? '').replaceAll('+91', '').trim();
     final orderId = 'order_${1050 + MockData.orders.length + 1}';
     final order = PineappleOrder(
       id: orderId,
-      buyerId: _buyerPhone.isNotEmpty ? _buyerPhone : 'guest',
+      buyerId: user?.uid ?? 'guest',
       buyerName: _buyerName.isNotEmpty ? _buyerName : 'Guest',
-      buyerPhone: _buyerPhone,
+      buyerPhone: buyerPhone,
       batchId: cart.batch.id,
       grade: cart.batch.grade,
       quantityKg: cart.quantityKg,

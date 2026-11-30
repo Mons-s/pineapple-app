@@ -15,15 +15,18 @@ service cloud.firestore {
     }
 
     // ── Orders ────────────────────────────────────────────────────────────
-    // Buyers create orders (status must be 'placed', timestamp must be fresh).
+    // Buyers create orders (must be signed in; uid must match buyerId).
     // After placement only status and paymentStatus may change — all financial
     // snapshot fields are immutable.
-    // Deletes blocked; order history is permanent.
+    // Reads remain open so the admin Windows app can list all orders without auth.
     // TODO(auth): restrict reads to request.auth.uid == resource.data.buyerId
-    //             once Firebase Phone Auth is added.
+    //             once the admin app has its own auth.
+    // Deletes blocked; order history is permanent.
     match /orders/{orderId} {
       allow read:   if true;
-      allow create: if validNewOrder(request.resource.data);
+      allow create: if request.auth != null
+                    && request.auth.uid == request.resource.data.buyerId
+                    && validNewOrder(request.resource.data);
       allow update: if validOrderUpdate(request.resource.data, resource.data);
       allow delete: if false;
     }
@@ -52,11 +55,12 @@ service cloud.firestore {
     // ── Users (FCM tokens) ────────────────────────────────────────────────
     // Buyer app writes its own FCM token so the Cloud Function can send push
     // notifications. Client-side reads are blocked — only the Function needs
-    // the token.
-    // TODO(auth): restrict writes to request.auth.uid == userId once auth is added.
+    // the token (admin SDK bypasses these rules).
     match /users/{userId} {
       allow read:  if false;
-      allow create, update: if request.resource.data.keys().hasAll(['fcmToken'])
+      allow create, update: if request.auth != null
+                            && request.auth.uid == userId
+                            && request.resource.data.keys().hasAll(['fcmToken'])
                             && request.resource.data.fcmToken is string;
       allow delete: if false;
     }

@@ -1,5 +1,5 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import '../../services/buyer_profile.dart';
 import '../../services/fcm_service.dart';
 import '../../theme.dart';
@@ -16,28 +16,38 @@ class BuyerProfileScreen extends StatefulWidget {
 class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
-  final _phoneCtrl = TextEditingController();
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
-    if (widget.isEditing) _loadExisting();
+    // Pre-populate from Firebase Auth display name or cached profile.
+    final displayName = FirebaseAuth.instance.currentUser?.displayName;
+    if (displayName != null && displayName.isNotEmpty) {
+      _nameCtrl.text = displayName;
+    } else if (widget.isEditing) {
+      _loadExisting();
+    }
   }
 
   Future<void> _loadExisting() async {
     final p = await BuyerProfile.load();
-    if (p != null && mounted) {
-      _nameCtrl.text = p.name;
-      _phoneCtrl.text = p.phone;
-    }
+    if (p != null && mounted) _nameCtrl.text = p.name;
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
-    await BuyerProfile.save(_nameCtrl.text, _phoneCtrl.text);
-    FcmService.init(_phoneCtrl.text.trim()); // fire-and-forget: saves FCM token
+
+    final name = _nameCtrl.text.trim();
+    // Persist in Firebase Auth and local cache.
+    await FirebaseAuth.instance.currentUser?.updateDisplayName(name);
+    await BuyerProfile.save(name);
+
+    // Start FCM after profile is complete.
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) FcmService.init(uid);
+
     if (!mounted) return;
     setState(() => _saving = false);
 
@@ -54,12 +64,13 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _phoneCtrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final phone = FirebaseAuth.instance.currentUser?.phoneNumber;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F3EE),
       appBar: widget.isEditing
@@ -94,51 +105,75 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
                   ),
                   const SizedBox(height: 20),
                   const Center(
-                    child: Text('Welcome to FreshPine',
-                        style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF16281F))),
+                    child: Text(
+                      'One last step',
+                      style: TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF16281F)),
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Center(
-                    child: Text('Fresh pineapples delivered to your door',
-                        style:
-                            TextStyle(fontSize: 14, color: Colors.grey.shade600)),
+                    child: Text(
+                      'What should we call you?',
+                      style: TextStyle(
+                          fontSize: 14, color: Colors.grey.shade600),
+                    ),
                   ),
                   const SizedBox(height: 40),
                 ],
-                const Text('Your name',
+                // Show verified phone number (read-only)
+                if (phone != null) ...[
+                  const Text(
+                    'Mobile number',
                     style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF5A7060))),
+                        color: Color(0xFF5A7060)),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0EDE7),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: const Color(0xFFE4DFD2)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.verified_rounded,
+                            size: 16, color: Color(0xFF2F6B4F)),
+                        const SizedBox(width: 8),
+                        Text(
+                          phone,
+                          style: const TextStyle(
+                              fontSize: 15,
+                              color: Color(0xFF16281F),
+                              fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                ],
+                const Text(
+                  'Your name',
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF5A7060)),
+                ),
                 const SizedBox(height: 8),
                 TextFormField(
                   controller: _nameCtrl,
                   textCapitalization: TextCapitalization.words,
                   decoration: _inputDecoration('e.g. Moncy Simon'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Please enter your name' : null,
-                ),
-                const SizedBox(height: 20),
-                const Text('Phone number',
-                    style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF5A7060))),
-                const SizedBox(height: 8),
-                TextFormField(
-                  controller: _phoneCtrl,
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  maxLength: 10,
-                  decoration: _inputDecoration('10-digit mobile number'),
-                  validator: (v) {
-                    if (v == null || v.isEmpty) return 'Please enter your phone number';
-                    if (v.length != 10) return 'Enter a valid 10-digit number';
-                    return null;
-                  },
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? 'Please enter your name'
+                      : null,
                 ),
                 const SizedBox(height: 32),
                 SizedBox(
@@ -161,7 +196,8 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
                         : Text(
                             widget.isEditing ? 'Save changes' : 'Get started',
                             style: const TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w600)),
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600)),
                   ),
                 ),
               ],
@@ -174,7 +210,8 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
 
   InputDecoration _inputDecoration(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+        hintStyle:
+            TextStyle(color: Colors.grey.shade400, fontSize: 14),
         filled: true,
         fillColor: Colors.white,
         contentPadding:
@@ -195,6 +232,5 @@ class _BuyerProfileScreenState extends State<BuyerProfileScreen> {
           borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: Color(0xFFB23A2E)),
         ),
-        counterText: '',
       );
 }

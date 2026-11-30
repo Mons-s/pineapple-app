@@ -1,16 +1,17 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'services/app_state.dart';
-import 'services/buyer_profile.dart';
+import 'services/fcm_service.dart';
 import 'theme.dart';
 import 'screens/admin/admin_shell.dart';
 import 'screens/buyer/home_screen.dart';
 import 'screens/buyer/buyer_profile_screen.dart';
+import 'screens/buyer/phone_auth_screen.dart';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
-import 'services/fcm_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,26 +21,39 @@ void main() async {
       defaultTargetPlatform == TargetPlatform.macOS ||
       defaultTargetPlatform == TargetPlatform.linux;
 
-  if (!isDesktop) FcmService.registerBackgroundHandler();
+  Widget home;
+  if (isDesktop) {
+    home = const AdminShell();
+  } else {
+    if (!isDesktop) FcmService.registerBackgroundHandler();
 
-  ({String name, String phone})? profile;
-  if (!isDesktop) profile = await BuyerProfile.load();
-  if (profile != null) FcmService.init(profile.phone);
-
-  final hasProfile = isDesktop ? true : profile != null;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      home = const PhoneAuthScreen();
+    } else {
+      final hasName =
+          user.displayName != null && user.displayName!.isNotEmpty;
+      if (!hasName) {
+        home = const BuyerProfileScreen();
+      } else {
+        // Refresh FCM token registration in case the token rotated.
+        FcmService.init(user.uid);
+        home = const HomeScreen();
+      }
+    }
+  }
 
   runApp(
     ChangeNotifierProvider(
       create: (_) => AppState()..init(),
-      child: PineappleApp(isDesktop: isDesktop, hasProfile: hasProfile),
+      child: PineappleApp(home: home),
     ),
   );
 }
 
 class PineappleApp extends StatelessWidget {
-  final bool isDesktop;
-  final bool hasProfile;
-  const PineappleApp({super.key, required this.isDesktop, required this.hasProfile});
+  final Widget home;
+  const PineappleApp({super.key, required this.home});
 
   @override
   Widget build(BuildContext context) {
@@ -47,9 +61,7 @@ class PineappleApp extends StatelessWidget {
       title: 'FreshPine',
       theme: AppTheme.theme(),
       debugShowCheckedModeBanner: false,
-      home: isDesktop
-          ? const AdminShell()
-          : (hasProfile ? const HomeScreen() : const BuyerProfileScreen()),
+      home: home,
     );
   }
 }
