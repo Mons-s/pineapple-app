@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'services/app_state.dart';
 import 'services/fcm_service.dart';
 import 'theme.dart';
+import 'screens/admin/admin_login_screen.dart';
 import 'screens/admin/admin_shell.dart';
 import 'screens/buyer/home_screen.dart';
 import 'screens/buyer/buyer_profile_screen.dart';
@@ -23,7 +24,8 @@ void main() async {
 
   Widget home;
   if (isDesktop) {
-    home = const AdminShell();
+    final adminUser = FirebaseAuth.instance.currentUser;
+    home = adminUser != null ? const AdminShell() : const AdminLoginScreen();
   } else {
     if (!isDesktop) FcmService.registerBackgroundHandler();
 

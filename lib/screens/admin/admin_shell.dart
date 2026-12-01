@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/app_state.dart';
+import 'admin_login_screen.dart';
 import 'dashboard_screen.dart';
 import 'orders_screen.dart';
 import 'batches_screen.dart';
@@ -134,7 +136,7 @@ class _AdminShellState extends State<AdminShell> {
                   );
                 }),
                 const Spacer(),
-                // Admin info
+                // Admin info + sign-out
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Container(
@@ -143,9 +145,9 @@ class _AdminShellState extends State<AdminShell> {
                       color: const Color(0xFF1E3828),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        CircleAvatar(
+                        const CircleAvatar(
                           radius: 16,
                           backgroundColor: Color(0xFF2F6B4F),
                           child: Text('M',
@@ -154,22 +156,43 @@ class _AdminShellState extends State<AdminShell> {
                                   fontSize: 13,
                                   fontWeight: FontWeight.bold)),
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('Moncy Simon',
-                                  style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600),
-                                  overflow: TextOverflow.ellipsis),
-                              Text('Admin',
+                              Text(
+                                FirebaseAuth.instance.currentUser?.email
+                                        ?.split('@')
+                                        .first ?? 'Admin',
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const Text('Admin',
                                   style: TextStyle(
                                       color: Color(0xFF7A9E84), fontSize: 10)),
                             ],
                           ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.logout_rounded,
+                              size: 16, color: Color(0xFF7A9E84)),
+                          tooltip: 'Sign out',
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                          onPressed: () async {
+                            await FirebaseAuth.instance.signOut();
+                            if (context.mounted) {
+                              Navigator.of(context).pushAndRemoveUntil(
+                                MaterialPageRoute(
+                                    builder: (_) => const AdminLoginScreen()),
+                                (_) => false,
+                              );
+                            }
+                          },
                         ),
                       ],
                     ),
