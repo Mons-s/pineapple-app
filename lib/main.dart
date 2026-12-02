@@ -24,8 +24,7 @@ void main() async {
 
   Widget home;
   if (isDesktop) {
-    final adminUser = FirebaseAuth.instance.currentUser;
-    home = adminUser != null ? const AdminShell() : const AdminLoginScreen();
+    home = const AdminLoginScreen();
   } else {
     if (!isDesktop) FcmService.registerBackgroundHandler();
 

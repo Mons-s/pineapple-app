@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../services/app_state.dart';
 import 'admin_login_screen.dart';
 import 'dashboard_screen.dart';
@@ -157,21 +157,19 @@ class _AdminShellState extends State<AdminShell> {
                                   fontWeight: FontWeight.bold)),
                         ),
                         const SizedBox(width: 10),
-                        Expanded(
+                        const Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                FirebaseAuth.instance.currentUser?.email
-                                        ?.split('@')
-                                        .first ?? 'Admin',
-                                style: const TextStyle(
+                                'demo',
+                                style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600),
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              const Text('Admin',
+                              Text('Admin',
                                   style: TextStyle(
                                       color: Color(0xFF7A9E84), fontSize: 10)),
                             ],
@@ -184,7 +182,8 @@ class _AdminShellState extends State<AdminShell> {
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
                           onPressed: () async {
-                            await FirebaseAuth.instance.signOut();
+                            final prefs = await SharedPreferences.getInstance();
+                            await prefs.setBool('admin_logged_in', false);
                             if (context.mounted) {
                               Navigator.of(context).pushAndRemoveUntil(
                                 MaterialPageRoute(

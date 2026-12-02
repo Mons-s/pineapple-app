@@ -1,6 +1,10 @@
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'admin_shell.dart';
+
+// Local admin credentials — change these to whatever you want.
+const _adminEmail = 'demo@freshpine.com';
+const _adminPassword = 'demo1234';
 
 class AdminLoginScreen extends StatefulWidget {
   const AdminLoginScreen({super.key});
@@ -17,10 +21,19 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
   bool _obscure = true;
 
   @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passwordCtrl.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkSavedSession());
+  }
+
+  Future<void> _checkSavedSession() async {
+    final prefs = await SharedPreferences.getInstance();
+    if ((prefs.getBool('admin_logged_in') ?? false) && mounted) {
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const AdminShell()),
+        (_) => false,
+      );
+    }
   }
 
   Future<void> _signIn() async {
@@ -28,35 +41,29 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       _loading = true;
       _error = null;
     });
-    try {
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: _emailCtrl.text.trim(),
-        password: _passwordCtrl.text,
-      );
+    await Future.delayed(const Duration(milliseconds: 300));
+    final email = _emailCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    if (email == _adminEmail && password == _adminPassword) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('admin_logged_in', true);
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const AdminShell()),
           (_) => false,
         );
       }
-    } on FirebaseAuthException catch (e) {
-      setState(() => _error = _message(e.code));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    } else {
+      setState(() => _error = 'Incorrect email or password.');
     }
+    if (mounted) setState(() => _loading = false);
   }
 
-  String _message(String code) {
-    switch (code) {
-      case 'user-not-found':
-      case 'wrong-password':
-      case 'invalid-credential':
-        return 'Incorrect email or password.';
-      case 'too-many-requests':
-        return 'Too many attempts. Try again later.';
-      default:
-        return 'Sign-in failed. Check your credentials.';
-    }
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passwordCtrl.dispose();
+    super.dispose();
   }
 
   @override
@@ -123,7 +130,9 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 obscure: _obscure,
                 suffix: IconButton(
                   icon: Icon(
-                    _obscure ? Icons.visibility_off_rounded : Icons.visibility_rounded,
+                    _obscure
+                        ? Icons.visibility_off_rounded
+                        : Icons.visibility_rounded,
                     size: 18,
                     color: const Color(0xFF7A9E84),
                   ),
@@ -205,7 +214,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Color(0xFF2F6B4F), width: 1.5),
+              borderSide:
+                  const BorderSide(color: Color(0xFF2F6B4F), width: 1.5),
             ),
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 12),

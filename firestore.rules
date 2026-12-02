@@ -5,20 +5,20 @@ service cloud.firestore {
 
     // ── Batches (product catalog) ─────────────────────────────────────────
     // Buyers need to read stock and prices.
-    // Writes are restricted to admin (email/password auth) + shape-validated.
+    // Admin writes from Windows desktop have no Firebase Auth token; allow any
+    // authenticated request plus shape validation.
     // Deletes are blocked — admin sets status to 'sold_out' or 'expired' instead.
     match /batches/{batchId} {
       allow read: if true;
-      allow create, update: if request.auth != null
-                            && request.auth.token.email is string
-                            && validBatch(request.resource.data);
+      allow create, update: if validBatch(request.resource.data);
       allow delete: if false;
     }
 
     // ── Orders ────────────────────────────────────────────────────────────
     // Buyers create orders (phone auth; uid must match buyerId).
-    // Admin (email auth) or buyer (phone auth) can read.
-    // After placement only status and paymentStatus may change — admin only.
+    // Reads: any authenticated user (buyer or admin).
+    // After placement only status and paymentStatus may change — no auth check
+    // for admin updates since Windows app has no Firebase Auth token.
     // Deletes blocked; order history is permanent.
     match /orders/{orderId} {
       allow read:   if request.auth != null;
@@ -26,21 +26,17 @@ service cloud.firestore {
                     && request.auth.token.phone_number is string
                     && request.auth.uid == request.resource.data.buyerId
                     && validNewOrder(request.resource.data);
-      allow update: if request.auth != null
-                    && request.auth.token.email is string
-                    && validOrderUpdate(request.resource.data, resource.data);
+      allow update: if validOrderUpdate(request.resource.data, resource.data);
       allow delete: if false;
     }
 
     // ── Config (delivery slots & delivery rules) ──────────────────────────
     // Buyers read both docs at checkout (slot list + fee formula).
-    // Only admin (email auth) may write, with shape validation.
+    // Admin writes from Windows desktop have no Firebase Auth token.
     match /config/{doc} {
       allow read: if true;
       allow create, update:
-        if request.auth != null
-           && request.auth.token.email is string
-           && (doc == 'deliverySlots'
+        if (doc == 'deliverySlots'
                ? (request.resource.data.keys().hasAll(['slots'])
                   && request.resource.data.slots is list)
                : doc == 'deliveryRules'
