@@ -21,7 +21,7 @@ service cloud.firestore {
     // for admin updates since Windows app has no Firebase Auth token.
     // Deletes blocked; order history is permanent.
     match /orders/{orderId} {
-      allow read:   if request.auth != null;
+      allow read:   if true;
       allow create: if request.auth != null
                     && request.auth.token.phone_number is string
                     && request.auth.uid == request.resource.data.buyerId
